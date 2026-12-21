@@ -10,13 +10,26 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: Localizar proyecto
+        run: |
+          if [ -f UABEA.zip ]; then unzip -oq UABEA.zip -d desde-zip; fi
+          spec=$(find . -name project.yml -exec grep -l "^name: UABEA" {} + | head -n 1 || true)
+          if [ -z "$spec" ]; then
+            echo "error: falta project.yml. Archivos en el repositorio:"
+            find . -type f -not -path "./.git/*"
+            exit 1
+          fi
+          echo "PROYECTO=$(dirname "$spec")" >> "$GITHUB_ENV"
+
       - name: Generar proyecto Xcode
         run: |
           brew install xcodegen
+          cd "$PROYECTO"
           xcodegen generate
 
       - name: Compilar sin firma
         run: |
+          cd "$PROYECTO"
           xcodebuild -project UABEA.xcodeproj -scheme UABEA \
             -configuration Release -sdk iphoneos \
             -destination 'generic/platform=iOS' \
@@ -27,7 +40,7 @@ jobs:
       - name: Empaquetar IPA
         run: |
           mkdir Payload
-          cp -R build/Build/Products/Release-iphoneos/UABEA.app Payload/
+          cp -R "$PROYECTO"/build/Build/Products/Release-iphoneos/UABEA.app Payload/
           zip -qr UABEA-unsigned.ipa Payload
 
       - uses: actions/upload-artifact@v6
